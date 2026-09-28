@@ -31,6 +31,9 @@ class Settings:
         
         self.RAZORPAY_KEY_ID: str = os.getenv("RAZORPAY_KEY_ID", "")
         self.RAZORPAY_KEY_SECRET: str = os.getenv("RAZORPAY_KEY_SECRET", "")
+        
+        self.ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+        self.ANTHROPIC_MODEL: str = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022")
 
 
 settings = Settings()
