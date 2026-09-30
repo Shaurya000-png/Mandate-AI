@@ -71,10 +71,40 @@ class TestGatedCheckoutExecution:
         assert "Path forward" in checkout_res["path_forward"]
         assert "3,998.00" in checkout_res["path_forward"]
 
+        # Verify mandate status remains ACTIVE (not invalidated or revoked by rejection)
+        mandate_after = db.get_mandate(mandate_id)
+        assert mandate_after.status == MandateStatus.ACTIVE
+
         # Verify audit log captures rejection
         logs = get_audit_log(agent_id="buyer_budget_agent")
         actions = [log["action"] for log in logs]
         assert "checkout_rejected" in actions
+
+    def test_mandate_remains_active_and_usable_after_rejection(self):
+        # 1. Request mandate for Rs 1,500
+        mandate_res = request_mandate(agent_id="agent_recovery_test", requested_cap=1500.00)
+        mandate_id = mandate_res["mandate_id"]
+        assert mandate_res["status"] == MandateStatus.ACTIVE.value
+
+        # 2. Attempt over-cap checkout with Hub (2499.00) -> Rejected
+        cart_expensive = create_cart(["prod_hub_03"])
+        rej_res = execute_checkout(cart_id=cart_expensive["cart_id"], mandate_id=mandate_id)
+        assert rej_res["success"] is False
+        assert rej_res["error_code"] == "SPEND_CAP_EXCEEDED"
+
+        # 3. Confirm mandate is STILL active in DB
+        surviving_mandate = db.get_mandate(mandate_id)
+        assert surviving_mandate.status == MandateStatus.ACTIVE
+
+        # 4. Now use that SAME surviving mandate for an affordable item (Mouse 799.00) -> Succeeds!
+        cart_affordable = create_cart(["prod_ms_02"])
+        success_res = execute_checkout(cart_id=cart_affordable["cart_id"], mandate_id=mandate_id)
+        assert success_res["success"] is True
+        assert "order_id" in success_res
+
+        # 5. Now that checkout succeeded, mandate transitions to EXECUTED
+        final_mandate = db.get_mandate(mandate_id)
+        assert final_mandate.status == MandateStatus.EXECUTED
 
     def test_tampered_mandate_fails_checkout(self):
         # 1. Create cart: Stand (999.00)
