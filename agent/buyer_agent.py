@@ -236,11 +236,19 @@ class BuyerAgent:
                 execution_trace.append({"tool": name, "args": args, "result": result})
 
                 # Handle merchant approval step for demo when status is pending
-                if name == "request_mandate" and result.get("status") == "pending" and auto_merchant_approval:
+                if name == "request_mandate" and result.get("status") == "pending":
                     mandate_id = result.get("mandate_id")
-                    print(f"\n>>> [MERCHANT ROLE] High-value mandate '{mandate_id}' requires approval. Auto-approving...")
-                    app_res = approve_mandate(mandate_id, approver_role="store_manager_demo")
-                    print(f">>> [MERCHANT ROLE] {app_res.get('message')}\n")
+                    if auto_merchant_approval:
+                        print(f"\n>>> [MERCHANT ROLE] High-value mandate '{mandate_id}' requires approval. Auto-approving...")
+                        app_res = approve_mandate(mandate_id, approver_role="store_manager_demo")
+                        print(f">>> [MERCHANT ROLE] {app_res.get('message')}\n")
+                    else:
+                        print(f"\n{'='*60}")
+                        print(f">>> [MERCHANT ROLE ACTION REQUIRED]")
+                        print(f">>> Mandate '{mandate_id}' requested for Rs {args.get('requested_cap'):,.2f} is PENDING.")
+                        input(">>> Press [Enter] to approve this mandate as Merchant Admin... ")
+                        app_res = approve_mandate(mandate_id, approver_role="human_merchant_reviewer")
+                        print(f">>> [MERCHANT ROLE] {app_res.get('message')}\n{'='*60}\n")
 
                 tool_results.append({
                     "type": "tool_result",
