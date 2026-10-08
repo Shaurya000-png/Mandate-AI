@@ -17,6 +17,7 @@ class AuditAction(str, Enum):
     MANDATE_REQUESTED = "mandate_requested"
     MANDATE_GRANTED = "mandate_granted"
     MANDATE_REJECTED = "mandate_rejected"
+    MANDATE_REVOKED = "mandate_revoked"
     CHECKOUT_ATTEMPTED = "checkout_attempted"
     CHECKOUT_EXECUTED = "checkout_executed"
     CHECKOUT_REJECTED = "checkout_rejected"
