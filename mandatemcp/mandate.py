@@ -3,7 +3,7 @@ import hmac
 import uuid
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, Any, Dict, List
 from dataclasses import dataclass
 
 from mandatemcp.config import settings
@@ -224,3 +224,147 @@ def validate_mandate(
         reason="Mandate is valid, unexpired, authentic, and covers requested amount.",
         error_code=None,
     )
+
+
+@dataclass
+class MandateCheckItem:
+    check: str
+    result: str  # "pass" or "fail"
+    reason: str
+
+
+def explain_mandate(
+    mandate: Optional[Mandate],
+    requested_amount: Optional[Decimal] = None,
+    current_time: Optional[datetime] = None,
+    secret: Optional[str] = None,
+    expected_merchant_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Read-only diagnostic inspection tool. Evaluates all individual validation criteria
+    and returns a structured breakdown without side-effects or single-chokepoint termination.
+    """
+    if mandate is None:
+        return {
+            "mandate_id": None,
+            "overall_verdict": "INVALID",
+            "checks": [
+                {"check": "existence", "result": "fail", "reason": "Mandate not found or not provided."}
+            ],
+            "message": "Mandate does not exist in the data store.",
+        }
+
+    signing_secret = secret or settings.HMAC_SECRET
+    expected_merchant = expected_merchant_id or settings.MERCHANT_ID
+    now = current_time or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    
+    mandate_expiry = mandate.expires_at
+    if mandate_expiry.tzinfo is None:
+        mandate_expiry = mandate_expiry.replace(tzinfo=timezone.utc)
+
+    checks: List[Dict[str, str]] = []
+    all_passed = True
+
+    # Check 1: Cryptographic Signature
+    sig_valid = verify_mandate_signature(mandate, signing_secret)
+    if sig_valid:
+        checks.append({
+            "check": "signature",
+            "result": "pass",
+            "reason": "Cryptographic HMAC-SHA256 signature is authentic and matches server payload.",
+        })
+    else:
+        all_passed = False
+        checks.append({
+            "check": "signature",
+            "result": "fail",
+            "reason": "Cryptographic signature verification failed (signature is missing, forged, or payload was tampered in memory/DB).",
+        })
+
+    # Check 2: Status
+    if mandate.status == MandateStatus.ACTIVE:
+        checks.append({
+            "check": "status",
+            "result": "pass",
+            "reason": f"Status is '{mandate.status.value}'.",
+        })
+    else:
+        all_passed = False
+        checks.append({
+            "check": "status",
+            "result": "fail",
+            "reason": f"Status is '{mandate.status.value}', required 'active'.",
+        })
+
+    # Check 3: Merchant Scope
+    if mandate.merchant_id == expected_merchant:
+        checks.append({
+            "check": "merchant_scope",
+            "result": "pass",
+            "reason": f"Merchant scope matches target merchant '{mandate.merchant_id}'.",
+        })
+    else:
+        all_passed = False
+        checks.append({
+            "check": "merchant_scope",
+            "result": "fail",
+            "reason": f"Merchant mismatch: issued for '{mandate.merchant_id}', evaluated for '{expected_merchant}'.",
+        })
+
+    # Check 4: Expiry
+    if now <= mandate_expiry:
+        checks.append({
+            "check": "expiry",
+            "result": "pass",
+            "reason": f"Valid until {normalize_datetime(mandate.expires_at)} (current time: {normalize_datetime(now)}).",
+        })
+    else:
+        all_passed = False
+        checks.append({
+            "check": "expiry",
+            "result": "fail",
+            "reason": f"Expired at {normalize_datetime(mandate.expires_at)} (current time: {normalize_datetime(now)}).",
+        })
+
+    # Check 5: Spend Cap (if requested_amount provided)
+    if requested_amount is not None:
+        if requested_amount <= Decimal("0.00"):
+            all_passed = False
+            checks.append({
+                "check": "spend_cap",
+                "result": "fail",
+                "reason": f"Requested amount must be strictly positive, got {requested_amount}.",
+            })
+        elif requested_amount <= mandate.spend_cap:
+            checks.append({
+                "check": "spend_cap",
+                "result": "pass",
+                "reason": f"Requested amount Rs {requested_amount:,.2f} is within active mandate cap of Rs {mandate.spend_cap:,.2f}.",
+            })
+        else:
+            all_passed = False
+            checks.append({
+                "check": "spend_cap",
+                "result": "fail",
+                "reason": f"Requested Rs {requested_amount:,.2f} exceeds active mandate cap of Rs {mandate.spend_cap:,.2f}.",
+            })
+    else:
+        checks.append({
+            "check": "spend_cap",
+            "result": "info",
+            "reason": f"No specific checkout amount evaluated. Current spend cap is Rs {mandate.spend_cap:,.2f}.",
+        })
+
+    overall_verdict = "VALID" if all_passed else "INVALID"
+
+    return {
+        "mandate_id": mandate.mandate_id,
+        "agent_id": mandate.agent_id,
+        "spend_cap": float(mandate.spend_cap),
+        "currency": mandate.currency,
+        "status": mandate.status.value,
+        "overall_verdict": overall_verdict,
+        "checks": checks,
+    }
