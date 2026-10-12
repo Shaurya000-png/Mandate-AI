@@ -114,6 +114,46 @@ MCP_TOOLS = [
             },
         },
     },
+    {
+        "name": "revoke_mandate",
+        "description": "Revoke an active or pending spending mandate.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "mandate_id": {
+                    "type": "string",
+                    "description": "The ID of the mandate to revoke",
+                },
+                "revoked_by": {
+                    "type": "string",
+                    "description": "Entity performing the revocation (e.g. 'merchant_admin')",
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Human-readable reason for revocation",
+                },
+            },
+            "required": ["mandate_id", "revoked_by", "reason"],
+        },
+    },
+    {
+        "name": "explain_mandate_decision",
+        "description": "Read-only diagnostic inspection tool explaining why a mandate would pass or fail checkout.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "mandate_id": {
+                    "type": "string",
+                    "description": "The mandate ID to inspect",
+                },
+                "requested_amount": {
+                    "type": "number",
+                    "description": "Optional checkout amount in Rupees to evaluate against the mandate cap",
+                },
+            },
+            "required": ["mandate_id"],
+        },
+    },
 ]
 
 
@@ -138,6 +178,17 @@ class ToolDispatcher:
             return execute_checkout(
                 cart_id=tool_args["cart_id"],
                 mandate_id=tool_args["mandate_id"],
+            )
+        elif tool_name == "revoke_mandate":
+            return revoke_mandate(
+                mandate_id=tool_args["mandate_id"],
+                revoked_by=tool_args["revoked_by"],
+                reason=tool_args["reason"],
+            )
+        elif tool_name == "explain_mandate_decision":
+            return explain_mandate_decision(
+                mandate_id=tool_args["mandate_id"],
+                requested_amount=tool_args.get("requested_amount"),
             )
         elif tool_name == "get_audit_log":
             return {

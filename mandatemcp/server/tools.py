@@ -5,7 +5,7 @@ from mcp.server.fastmcp import FastMCP
 
 from mandatemcp.config import settings
 from mandatemcp.db import db
-from mandatemcp.mandate import issue_mandate, sign_mandate, validate_mandate
+from mandatemcp.mandate import issue_mandate, sign_mandate, validate_mandate, explain_mandate
 from mandatemcp.audit import audit_logger
 from mandatemcp.models import AuditAction, MandateStatus
 from mandatemcp.razorpay_client import razorpay_client
@@ -202,6 +202,101 @@ def approve_mandate(
         "signature": mandate.signature,
         "message": "Mandate successfully approved and signed.",
     }
+
+
+@mcp_server.tool()
+def revoke_mandate(
+    mandate_id: str,
+    revoked_by: str,
+    reason: str,
+) -> Dict[str, Any]:
+    """
+    Revoke an active or pending spending mandate.
+    Revoked mandates immediately fail validation and cannot be used for checkout.
+    """
+    if not reason or not reason.strip():
+        return {
+            "success": False,
+            "error": "Revocation reason is required and cannot be empty.",
+            "error_code": "REASON_REQUIRED",
+        }
+
+    mandate = db.get_mandate(mandate_id)
+    if not mandate:
+        return {
+            "success": False,
+            "error": f"Mandate '{mandate_id}' not found.",
+            "error_code": "MANDATE_NOT_FOUND",
+        }
+
+    if mandate.status == MandateStatus.REVOKED:
+        return {
+            "success": False,
+            "error": f"Mandate '{mandate_id}' is already revoked.",
+            "error_code": "ALREADY_REVOKED",
+        }
+
+    if mandate.status == MandateStatus.EXECUTED:
+        return {
+            "success": False,
+            "error": f"Cannot revoke an executed mandate '{mandate_id}'.",
+            "error_code": "CANNOT_REVOKE_EXECUTED",
+        }
+
+    if mandate.status == MandateStatus.EXPIRED:
+        return {
+            "success": False,
+            "error": f"Cannot revoke an expired mandate '{mandate_id}'.",
+            "error_code": "CANNOT_REVOKE_EXPIRED",
+        }
+
+    if mandate.status not in (MandateStatus.ACTIVE, MandateStatus.PENDING):
+        return {
+            "success": False,
+            "error": f"Cannot revoke mandate '{mandate_id}' in status '{mandate.status.value}'.",
+            "error_code": "INVALID_STATUS_FOR_REVOCATION",
+        }
+
+    # Set status to revoked without regenerating or touching signature
+    db.update_mandate_status(mandate_id, MandateStatus.REVOKED)
+
+    # Log mandate_revoked event to audit log
+    audit_logger.log(
+        agent_id=mandate.agent_id,
+        action=AuditAction.MANDATE_REVOKED,
+        mandate_id=mandate.mandate_id,
+        amount=mandate.spend_cap,
+        reason=f"Mandate revoked by {revoked_by}: {reason.strip()}",
+    )
+
+    return {
+        "success": True,
+        "mandate_id": mandate.mandate_id,
+        "status": MandateStatus.REVOKED.value,
+        "revoked_by": revoked_by,
+        "reason": reason.strip(),
+        "message": f"Mandate '{mandate_id}' has been successfully revoked.",
+    }
+
+
+@mcp_server.tool()
+def explain_mandate_decision(
+    mandate_id: str,
+    requested_amount: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Read-only inspection tool explaining why a mandate would pass or fail checkout.
+    Evaluates individual checks (signature authenticity, status, merchant scope, expiry, cap)
+    and returns a structured diagnostic breakdown without performing checkout or writing audit logs.
+    """
+    mandate = db.get_mandate(mandate_id)
+    amount_decimal = Decimal(str(requested_amount)) if requested_amount is not None else None
+    return explain_mandate(
+        mandate=mandate,
+        requested_amount=amount_decimal,
+        secret=settings.HMAC_SECRET,
+        expected_merchant_id=settings.MERCHANT_ID,
+    )
 
 
 @mcp_server.tool()
