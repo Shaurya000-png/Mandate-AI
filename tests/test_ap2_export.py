@@ -25,7 +25,9 @@ class TestAP2Export:
         assert "expires_at" in parsed["temporal_validity"]
         assert parsed["subject"]["agent_id"] == "ap2_tester_agent"
         assert parsed["cryptographic_proof"]["algorithm"] == "HMAC-SHA256"
+        assert parsed["cryptographic_proof"]["proof_value"] != ""
         assert parsed["cryptographic_proof"]["proof_value"] == mandate_res["signature"]
+        assert len(parsed["cryptographic_proof"]["proof_value"]) == 64
 
     def test_export_non_existent_mandate_raises_error(self):
         with pytest.raises(ValueError, match="not found"):

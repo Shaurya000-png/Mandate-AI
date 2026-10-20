@@ -52,7 +52,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-### 3. Run the Automated Test Suite (50 Tests)
+### 3. Run the Automated Test Suite (62 Tests)
 ```bash
 python -m pytest -v
 ```
