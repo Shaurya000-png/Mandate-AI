@@ -3,6 +3,7 @@ pydantic>=2.10.0
 pymongo>=4.11.0
 razorpay>=2.0.1
 anthropic>=0.30.0
+google-generativeai>=0.8.0
 python-dotenv>=1.0.0
 pytest>=8.0.0
 mongomock>=4.3.0
