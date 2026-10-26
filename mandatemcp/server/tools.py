@@ -424,7 +424,8 @@ def get_audit_log(
     """
     Retrieve append-only audit trail logs.
     """
-    entries = audit_logger.query(limit=limit, action=action, agent_id=agent_id)
+    limit_int = int(limit) if limit is not None else 50
+    entries = audit_logger.query(limit=limit_int, action=action, agent_id=agent_id)
     return [
         {
             "entry_id": e.entry_id,

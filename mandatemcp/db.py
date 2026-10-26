@@ -294,7 +294,8 @@ class Database:
             query["action"] = action
         if agent_id:
             query["agent_id"] = agent_id
-        cursor = self.audit_col.find(query).sort("timestamp", -1).limit(limit)
+        limit_int = int(limit) if limit is not None else 50
+        cursor = self.audit_col.find(query).sort("timestamp", -1).limit(limit_int)
         entries = []
         for doc in cursor:
             doc.pop("_id", None)
