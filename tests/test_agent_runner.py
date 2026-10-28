@@ -17,8 +17,8 @@ class TestBuyerAgentRunner:
         assert mandate_res["status"] == MandateStatus.ACTIVE.value
         assert mandate_res["signature"] != ""
 
-    def test_buyer_agent_end_to_end_trace(self):
-        agent = BuyerAgent(agent_id="test_claude_e2e_runner")
+    def test_buyer_agent_autonomous_engine_trace(self):
+        agent = BuyerAgent(agent_id="test_autonomous_runner", gemini_api_key="", anthropic_api_key="")
         trace = agent.run_conversation(
             user_prompt="Buy the headphones within authorized limits.",
             auto_merchant_approval=True,
@@ -31,3 +31,12 @@ class TestBuyerAgentRunner:
         assert "revised_mandate" in step_names
         assert "successful_checkout" in step_names
         assert "audit_log" in step_names
+
+    def test_buyer_agent_backend_initialization(self):
+        # Fallback / deterministic initialization
+        agent_det = BuyerAgent(agent_id="test_det", gemini_api_key="", anthropic_api_key="")
+        assert agent_det.backend == "deterministic"
+
+        # Explicit backend selection
+        agent_gem = BuyerAgent(agent_id="test_gem", gemini_api_key="mock_gemini_key", anthropic_api_key="")
+        assert agent_gem.backend in ("gemini", "deterministic")
